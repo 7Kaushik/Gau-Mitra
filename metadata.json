@@ -1,0 +1,6 @@
+{
+  "name": "Gau Mitra",
+  "description": "Smart Dairy Management System for herd profiles, QR collar tags, milk tracking, vaccinations, health, breeding, calving, feed, expenses, and farm reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

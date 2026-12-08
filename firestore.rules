@@ -1,0 +1,497 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isServerTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function ownsFarm(farmId) {
+      return isValidId(farmId) &&
+             exists(/databases/$(database)/documents/farms/$(farmId)) &&
+             get(/databases/$(database)/documents/farms/$(farmId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasValidFarmOwnership(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             ownsFarm(data.farmId);
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidStr(data.displayName, 1, 100) &&
+             isValidStr(data.email, 3, 200) &&
+             isOptionalStr(data, 'mobileNumber', 25) &&
+             (!( 'activeFarmId' in data) || isValidId(data.activeFarmId)) &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidFarm(data) {
+      return data.ownerId is string && data.ownerId == request.auth.uid &&
+             isValidStr(data.name, 1, 120) &&
+             isValidStr(data.farmerName, 1, 100) &&
+             isOptionalStr(data, 'address', 300) &&
+             isOptionalStr(data, 'mobileNumber', 25) &&
+             (!('reminderLeadDays' in data) || (
+               data.reminderLeadDays is list &&
+               data.reminderLeadDays.size() <= 10 &&
+               (data.reminderLeadDays.size() == 0 || data.reminderLeadDays[0] is int)
+             )) &&
+             (!('vaccineSchedules' in data) || (
+               data.vaccineSchedules is list &&
+               data.vaccineSchedules.size() <= 30 &&
+               (data.vaccineSchedules.size() == 0 || data.vaccineSchedules[0] is map)
+             )) &&
+             (!('sampleDataLoaded' in data) || data.sampleDataLoaded is bool) &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidCow(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidStr(data.cowCode, 1, 30) &&
+             isValidStr(data.name, 1, 100) &&
+             isValidStr(data.breed, 1, 60) &&
+             isOptionalStr(data, 'ageOrDob', 60) &&
+             data.gender in ['Female', 'Male'] &&
+             data.weightKg is number && data.weightKg >= 0 && data.weightKg <= 2500 &&
+             isOptionalStr(data, 'colorMarks', 200) &&
+             isOptionalStr(data, 'dateAcquired', 30) &&
+             isOptionalStr(data, 'sourceOfPurchase', 120) &&
+             data.purchasePrice is number && data.purchasePrice >= 0 &&
+             data.lactationNumber is int && data.lactationNumber >= 0 && data.lactationNumber <= 30 &&
+             data.pregnancyStatus in ['Not Pregnant', 'Pregnant', 'Dry', 'Heifer', 'N/A'] &&
+             data.healthStatus in ['Healthy', 'Attention Needed', 'Under Treatment', 'Recovering'] &&
+             isOptionalStr(data, 'motherCowId', 128) &&
+             isOptionalStr(data, 'motherCowCode', 30) &&
+             isOptionalStr(data, 'photoBase64', 150000) &&
+             isOptionalStr(data, 'notes', 1000) &&
+             isOptionalStr(data, 'assignedDeviceId', 64) &&
+             (!('latestSensorReading' in data) || data.latestSensorReading is map) &&
+             (!('lastSeen' in data) || data.lastSeen is timestamp) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidMilkRecord(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidId(data.cowId) &&
+             isValidStr(data.cowCode, 1, 30) &&
+             isValidStr(data.cowName, 1, 100) &&
+             isValidStr(data.recordDate, 8, 20) &&
+             data.morningLitres is number && data.morningLitres >= 0 && data.morningLitres <= 200 &&
+             data.eveningLitres is number && data.eveningLitres >= 0 && data.eveningLitres <= 200 &&
+             data.totalLitres is number && data.totalLitres >= 0 && data.totalLitres <= 400 &&
+             isOptionalStr(data, 'notes', 500) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidVaccination(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidId(data.cowId) &&
+             isValidStr(data.cowCode, 1, 30) &&
+             isValidStr(data.cowName, 1, 100) &&
+             isValidStr(data.vaccineName, 1, 120) &&
+             isValidStr(data.category, 1, 60) &&
+             isValidStr(data.dateAdministered, 1, 20) &&
+             isValidStr(data.nextDueDate, 1, 20) &&
+             isOptionalStr(data, 'veterinarian', 100) &&
+             isOptionalStr(data, 'batchNumber', 60) &&
+             isOptionalStr(data, 'attachmentLabel', 200) &&
+             isOptionalStr(data, 'notes', 500) &&
+             data.completed is bool &&
+             isOptionalStr(data, 'completedDate', 20) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidHealthRecord(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidId(data.cowId) &&
+             isValidStr(data.cowCode, 1, 30) &&
+             isValidStr(data.cowName, 1, 100) &&
+             isValidStr(data.recordDate, 1, 20) &&
+             isValidStr(data.symptoms, 0, 500) &&
+             isValidStr(data.healthProblem, 1, 200) &&
+             isOptionalStr(data, 'diagnosis', 300) &&
+             isOptionalStr(data, 'treatment', 400) &&
+             isOptionalStr(data, 'medicineName', 150) &&
+             isOptionalStr(data, 'dosage', 100) &&
+             isOptionalStr(data, 'veterinarian', 100) &&
+             isOptionalStr(data, 'treatmentStartDate', 20) &&
+             isOptionalStr(data, 'treatmentEndDate', 20) &&
+             data.recoveryStatus in ['Ongoing', 'Recovering', 'Recovered', 'Critical'] &&
+             isOptionalStr(data, 'notes', 1000) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidBreedingRecord(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidId(data.cowId) &&
+             isValidStr(data.cowCode, 1, 30) &&
+             isValidStr(data.cowName, 1, 100) &&
+             isOptionalStr(data, 'heatDetectionDate', 20) &&
+             isOptionalStr(data, 'inseminationDate', 20) &&
+             data.inseminationMethod in ['AI', 'Natural'] &&
+             isOptionalStr(data, 'bullOrSemenId', 100) &&
+             isOptionalStr(data, 'veterinarian', 100) &&
+             isOptionalStr(data, 'pregnancyExamDate', 20) &&
+             data.pregnancyResult in ['Pending', 'Positive', 'Negative'] &&
+             isOptionalStr(data, 'expectedCalvingDate', 20) &&
+             isOptionalStr(data, 'notes', 1000) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidCalvingRecord(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidId(data.motherCowId) &&
+             isValidStr(data.motherCowCode, 1, 30) &&
+             isValidStr(data.motherCowName, 1, 100) &&
+             isValidStr(data.calvingDate, 1, 20) &&
+             isValidStr(data.calfName, 1, 100) &&
+             data.calfGender in ['Female', 'Male'] &&
+             isValidStr(data.calfCode, 1, 30) &&
+             data.birthWeightKg is number && data.birthWeightKg >= 0 && data.birthWeightKg <= 200 &&
+             data.birthCondition in ['Healthy', 'Weak', 'Assisted', 'Stillborn'] &&
+             isOptionalStr(data, 'deliveryNotes', 500) &&
+             isOptionalStr(data, 'veterinarian', 100) &&
+             isOptionalStr(data, 'observations', 1000) &&
+             data.calfProfileCreated is bool &&
+             isOptionalStr(data, 'calfCowDocId', 128) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidFeedRecord(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidStr(data.feedName, 1, 120) &&
+             isValidStr(data.category, 1, 60) &&
+             data.quantity is number && data.quantity >= 0 &&
+             isValidStr(data.unit, 1, 30) &&
+             data.costInr is number && data.costInr >= 0 &&
+             isValidStr(data.feedingDate, 1, 20) &&
+             isValidStr(data.targetGroup, 1, 100) &&
+             isOptionalStr(data, 'cowId', 128) &&
+             isOptionalStr(data, 'cowCode', 30) &&
+             isOptionalStr(data, 'notes', 500) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidExpenseRecord(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidStr(data.expenseDate, 1, 20) &&
+             data.category in ['Feed', 'Veterinary', 'Medicines', 'Vaccination', 'Labour', 'Equipment', 'Other'] &&
+             isValidStr(data.description, 1, 250) &&
+             data.amountInr is number && data.amountInr >= 0 &&
+             isOptionalStr(data, 'relatedCowId', 128) &&
+             isOptionalStr(data, 'relatedCowCode', 30) &&
+             isOptionalStr(data, 'vendor', 120) &&
+             data.paymentMethod in ['Cash', 'UPI', 'Bank Transfer', 'Credit'] &&
+             isOptionalStr(data, 'notes', 500) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    function isValidNotification(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.farmId) &&
+             isValidStr(data.title, 1, 150) &&
+             isValidStr(data.message, 1, 500) &&
+             isValidStr(data.category, 1, 50) &&
+             isValidStr(data.dueDate, 1, 20) &&
+             data.readStatus is bool &&
+             isOptionalStr(data, 'relatedCowId', 128) &&
+             isOptionalStr(data, 'relatedCowCode', 30) &&
+             data.sampleData is bool &&
+             isServerTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt));
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'mobileNumber', 'activeFarmId', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'mobileNumber', 'activeFarmId', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /farms/{farmId} {
+      allow get: if isSignedIn() && isValidId(farmId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(farmId) &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'farmerName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'name', 'farmerName', 'address', 'mobileNumber', 'reminderLeadDays', 'vaccineSchedules', 'sampleDataLoaded', 'createdAt', 'updatedAt']) &&
+                       isValidFarm(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(farmId) &&
+                       existing().ownerId == request.auth.uid &&
+                       isValidFarm(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'farmerName', 'address', 'mobileNumber', 'reminderLeadDays', 'vaccineSchedules', 'sampleDataLoaded', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(farmId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /cows/{cowId} {
+      allow get: if isSignedIn() && isValidId(cowId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(cowId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'cowCode', 'name', 'breed', 'gender', 'weightKg', 'purchasePrice', 'lactationNumber', 'pregnancyStatus', 'healthStatus', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'cowCode', 'name', 'breed', 'ageOrDob', 'gender', 'weightKg', 'colorMarks', 'dateAcquired', 'sourceOfPurchase', 'purchasePrice', 'lactationNumber', 'pregnancyStatus', 'healthStatus', 'motherCowId', 'motherCowCode', 'photoBase64', 'notes', 'assignedDeviceId', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidCow(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(cowId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidCow(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cowCode', 'name', 'breed', 'ageOrDob', 'gender', 'weightKg', 'colorMarks', 'dateAcquired', 'sourceOfPurchase', 'purchasePrice', 'lactationNumber', 'pregnancyStatus', 'healthStatus', 'motherCowId', 'motherCowCode', 'photoBase64', 'notes', 'assignedDeviceId', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(cowId) && existing().userId == request.auth.uid;
+
+      // ESP32 sensor telemetry subcollection: written exclusively by server-side Firebase Admin SDK.
+      // Clients (authenticated farm owners) may only read their own cow's readings.
+      match /sensorReadings/{readingId} {
+        allow get: if isSignedIn() &&
+                      isValidId(cowId) &&
+                      isValidId(readingId) &&
+                      (existing().userId == request.auth.uid ||
+                       get(/databases/$(database)/documents/cows/$(cowId)).data.userId == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       isValidId(cowId) &&
+                       (existing().userId == request.auth.uid ||
+                        get(/databases/$(database)/documents/cows/$(cowId)).data.userId == request.auth.uid);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /milkRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'recordDate', 'morningLitres', 'eveningLitres', 'totalLitres', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'recordDate', 'morningLitres', 'eveningLitres', 'totalLitres', 'notes', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidMilkRecord(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidMilkRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cowId', 'cowCode', 'cowName', 'recordDate', 'morningLitres', 'eveningLitres', 'totalLitres', 'notes', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+    }
+
+    match /vaccinations/{vaccinationId} {
+      allow get: if isSignedIn() && isValidId(vaccinationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(vaccinationId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'vaccineName', 'category', 'dateAdministered', 'nextDueDate', 'completed', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'vaccineName', 'category', 'dateAdministered', 'nextDueDate', 'veterinarian', 'batchNumber', 'attachmentLabel', 'notes', 'completed', 'completedDate', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidVaccination(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(vaccinationId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidVaccination(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cowId', 'cowCode', 'cowName', 'vaccineName', 'category', 'dateAdministered', 'nextDueDate', 'veterinarian', 'batchNumber', 'attachmentLabel', 'notes', 'completed', 'completedDate', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(vaccinationId) && existing().userId == request.auth.uid;
+    }
+
+    match /healthRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'recordDate', 'symptoms', 'healthProblem', 'recoveryStatus', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'recordDate', 'symptoms', 'healthProblem', 'diagnosis', 'treatment', 'medicineName', 'dosage', 'veterinarian', 'treatmentStartDate', 'treatmentEndDate', 'recoveryStatus', 'notes', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidHealthRecord(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidHealthRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cowId', 'cowCode', 'cowName', 'recordDate', 'symptoms', 'healthProblem', 'diagnosis', 'treatment', 'medicineName', 'dosage', 'veterinarian', 'treatmentStartDate', 'treatmentEndDate', 'recoveryStatus', 'notes', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+    }
+
+    match /breedingRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'inseminationMethod', 'pregnancyResult', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'cowId', 'cowCode', 'cowName', 'heatDetectionDate', 'inseminationDate', 'inseminationMethod', 'bullOrSemenId', 'veterinarian', 'pregnancyExamDate', 'pregnancyResult', 'expectedCalvingDate', 'notes', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidBreedingRecord(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidBreedingRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cowId', 'cowCode', 'cowName', 'heatDetectionDate', 'inseminationDate', 'inseminationMethod', 'bullOrSemenId', 'veterinarian', 'pregnancyExamDate', 'pregnancyResult', 'expectedCalvingDate', 'notes', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+    }
+
+    match /calvingRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'motherCowId', 'motherCowCode', 'motherCowName', 'calvingDate', 'calfName', 'calfGender', 'calfCode', 'birthWeightKg', 'birthCondition', 'calfProfileCreated', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'motherCowId', 'motherCowCode', 'motherCowName', 'calvingDate', 'calfName', 'calfGender', 'calfCode', 'birthWeightKg', 'birthCondition', 'deliveryNotes', 'veterinarian', 'observations', 'calfProfileCreated', 'calfCowDocId', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidCalvingRecord(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidCalvingRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['motherCowId', 'motherCowCode', 'motherCowName', 'calvingDate', 'calfName', 'calfGender', 'calfCode', 'birthWeightKg', 'birthCondition', 'deliveryNotes', 'veterinarian', 'observations', 'calfProfileCreated', 'calfCowDocId', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+    }
+
+    match /feedRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'feedName', 'category', 'quantity', 'unit', 'costInr', 'feedingDate', 'targetGroup', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'feedName', 'category', 'quantity', 'unit', 'costInr', 'feedingDate', 'targetGroup', 'cowId', 'cowCode', 'notes', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidFeedRecord(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidFeedRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['feedName', 'category', 'quantity', 'unit', 'costInr', 'feedingDate', 'targetGroup', 'cowId', 'cowCode', 'notes', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(recordId) && existing().userId == request.auth.uid;
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(expenseId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'expenseDate', 'category', 'description', 'amountInr', 'paymentMethod', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'expenseDate', 'category', 'description', 'amountInr', 'relatedCowId', 'relatedCowCode', 'vendor', 'paymentMethod', 'notes', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidExpenseRecord(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(expenseId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidExpenseRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['expenseDate', 'category', 'description', 'amountInr', 'relatedCowId', 'relatedCowCode', 'vendor', 'paymentMethod', 'notes', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(expenseId) && existing().userId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       incoming().keys().hasAll(['userId', 'farmId', 'title', 'message', 'category', 'dueDate', 'readStatus', 'sampleData', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'farmId', 'title', 'message', 'category', 'dueDate', 'readStatus', 'relatedCowId', 'relatedCowCode', 'sampleData', 'createdAt', 'updatedAt']) &&
+                       isValidNotification(incoming()) &&
+                       hasValidFarmOwnership(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidNotification(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().farmId == existing().farmId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'category', 'dueDate', 'readStatus', 'relatedCowId', 'relatedCowCode', 'sampleData', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+    }
+  }
+}

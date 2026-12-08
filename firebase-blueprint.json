@@ -1,0 +1,333 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated farmer account metadata",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "activeFarmId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "createdAt"]
+    },
+    "Farm": {
+      "title": "Farm",
+      "description": "Dairy farm details owned by a farmer",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "farmerName": { "type": "string" },
+        "address": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "reminderLeadDays": { "type": "array" },
+        "vaccineSchedules": { "type": "array" },
+        "sampleDataLoaded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "farmerName", "createdAt"]
+    },
+    "Cow": {
+      "title": "Cow",
+      "description": "Individual cow profile with QR identity and herd status",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "cowCode": { "type": "string" },
+        "name": { "type": "string" },
+        "breed": { "type": "string" },
+        "ageOrDob": { "type": "string" },
+        "gender": { "type": "string", "enum": ["Female", "Male"] },
+        "weightKg": { "type": "number" },
+        "colorMarks": { "type": "string" },
+        "dateAcquired": { "type": "string" },
+        "sourceOfPurchase": { "type": "string" },
+        "purchasePrice": { "type": "number" },
+        "lactationNumber": { "type": "integer" },
+        "pregnancyStatus": { "type": "string", "enum": ["Not Pregnant", "Pregnant", "Dry", "Heifer", "N/A"] },
+        "healthStatus": { "type": "string", "enum": ["Healthy", "Attention Needed", "Under Treatment", "Recovering"] },
+        "motherCowId": { "type": "string" },
+        "motherCowCode": { "type": "string" },
+        "photoBase64": { "type": "string" },
+        "notes": { "type": "string" },
+        "assignedDeviceId": { "type": "string" },
+        "latestSensorReading": { "type": "object" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "cowCode", "name", "breed", "gender", "weightKg", "purchasePrice", "lactationNumber", "pregnancyStatus", "healthStatus", "sampleData", "createdAt"]
+    },
+    "SensorReading": {
+      "title": "SensorReading",
+      "description": "Server-ingested ESP32 telemetry reading stored under a cow profile",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "cowDocId": { "type": "string" },
+        "cowCode": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "temperature": { "type": "number" },
+        "humidity": { "type": "number" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "activityScore": { "type": "number" },
+        "activityStatus": { "type": "string" },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "cowDocId", "cowCode", "deviceId", "temperature", "humidity", "x", "y", "z", "activityScore", "activityStatus", "recordedAt"]
+    },
+    "MilkRecord": {
+      "title": "MilkRecord",
+      "description": "Daily morning and evening milk production record per cow",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "cowId": { "type": "string" },
+        "cowCode": { "type": "string" },
+        "cowName": { "type": "string" },
+        "recordDate": { "type": "string" },
+        "morningLitres": { "type": "number" },
+        "eveningLitres": { "type": "number" },
+        "totalLitres": { "type": "number" },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "cowId", "cowCode", "cowName", "recordDate", "morningLitres", "eveningLitres", "totalLitres", "sampleData", "createdAt"]
+    },
+    "VaccinationRecord": {
+      "title": "VaccinationRecord",
+      "description": "Vaccination administration and due-date tracking",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "cowId": { "type": "string" },
+        "cowCode": { "type": "string" },
+        "cowName": { "type": "string" },
+        "vaccineName": { "type": "string" },
+        "category": { "type": "string" },
+        "dateAdministered": { "type": "string" },
+        "nextDueDate": { "type": "string" },
+        "veterinarian": { "type": "string" },
+        "batchNumber": { "type": "string" },
+        "attachmentLabel": { "type": "string" },
+        "notes": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "completedDate": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "cowId", "cowCode", "cowName", "vaccineName", "category", "dateAdministered", "nextDueDate", "completed", "sampleData", "createdAt"]
+    },
+    "HealthRecord": {
+      "title": "HealthRecord",
+      "description": "Medical and treatment history entry per cow",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "cowId": { "type": "string" },
+        "cowCode": { "type": "string" },
+        "cowName": { "type": "string" },
+        "recordDate": { "type": "string" },
+        "symptoms": { "type": "string" },
+        "healthProblem": { "type": "string" },
+        "diagnosis": { "type": "string" },
+        "treatment": { "type": "string" },
+        "medicineName": { "type": "string" },
+        "dosage": { "type": "string" },
+        "veterinarian": { "type": "string" },
+        "treatmentStartDate": { "type": "string" },
+        "treatmentEndDate": { "type": "string" },
+        "recoveryStatus": { "type": "string", "enum": ["Ongoing", "Recovering", "Recovered", "Critical"] },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "cowId", "cowCode", "cowName", "recordDate", "symptoms", "healthProblem", "recoveryStatus", "sampleData", "createdAt"]
+    },
+    "BreedingRecord": {
+      "title": "BreedingRecord",
+      "description": "Heat, insemination, pregnancy exam, and expected calving tracking",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "cowId": { "type": "string" },
+        "cowCode": { "type": "string" },
+        "cowName": { "type": "string" },
+        "heatDetectionDate": { "type": "string" },
+        "inseminationDate": { "type": "string" },
+        "inseminationMethod": { "type": "string", "enum": ["AI", "Natural"] },
+        "bullOrSemenId": { "type": "string" },
+        "veterinarian": { "type": "string" },
+        "pregnancyExamDate": { "type": "string" },
+        "pregnancyResult": { "type": "string", "enum": ["Pending", "Positive", "Negative"] },
+        "expectedCalvingDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "cowId", "cowCode", "cowName", "inseminationMethod", "pregnancyResult", "sampleData", "createdAt"]
+    },
+    "CalvingRecord": {
+      "title": "CalvingRecord",
+      "description": "Calving event with optional linked calf profile",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "motherCowId": { "type": "string" },
+        "motherCowCode": { "type": "string" },
+        "motherCowName": { "type": "string" },
+        "calvingDate": { "type": "string" },
+        "calfName": { "type": "string" },
+        "calfGender": { "type": "string", "enum": ["Female", "Male"] },
+        "calfCode": { "type": "string" },
+        "birthWeightKg": { "type": "number" },
+        "birthCondition": { "type": "string", "enum": ["Healthy", "Weak", "Assisted", "Stillborn"] },
+        "deliveryNotes": { "type": "string" },
+        "veterinarian": { "type": "string" },
+        "observations": { "type": "string" },
+        "calfProfileCreated": { "type": "boolean" },
+        "calfCowDocId": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "motherCowId", "motherCowCode", "motherCowName", "calvingDate", "calfName", "calfGender", "calfCode", "birthWeightKg", "birthCondition", "calfProfileCreated", "sampleData", "createdAt"]
+    },
+    "FeedRecord": {
+      "title": "FeedRecord",
+      "description": "Daily feed consumption and cost log",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "feedName": { "type": "string" },
+        "category": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string" },
+        "costInr": { "type": "number" },
+        "feedingDate": { "type": "string" },
+        "targetGroup": { "type": "string" },
+        "cowId": { "type": "string" },
+        "cowCode": { "type": "string" },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "feedName", "category", "quantity", "unit", "costInr", "feedingDate", "targetGroup", "sampleData", "createdAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Farm expense transaction in INR",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "expenseDate": { "type": "string" },
+        "category": { "type": "string", "enum": ["Feed", "Veterinary", "Medicines", "Vaccination", "Labour", "Equipment", "Other"] },
+        "description": { "type": "string" },
+        "amountInr": { "type": "number" },
+        "relatedCowId": { "type": "string" },
+        "relatedCowCode": { "type": "string" },
+        "vendor": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Bank Transfer", "Credit"] },
+        "notes": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "expenseDate", "category", "description", "amountInr", "paymentMethod", "sampleData", "createdAt"]
+    },
+    "FarmNotification": {
+      "title": "FarmNotification",
+      "description": "Custom or persistent farm reminder entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "farmId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "readStatus": { "type": "boolean" },
+        "relatedCowId": { "type": "string" },
+        "relatedCowCode": { "type": "string" },
+        "sampleData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "farmId", "title", "message", "category", "dueDate", "readStatus", "sampleData", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile for each authenticated farmer"
+    },
+    "/farms/{farmId}": {
+      "schema": { "$ref": "#/entities/Farm" },
+      "description": "Dairy farm profiles keyed by farmId"
+    },
+    "/cows/{cowId}": {
+      "schema": { "$ref": "#/entities/Cow" },
+      "description": "Cow profiles scoped by userId and farmId"
+    },
+    "/cows/{cowId}/sensorReadings/{readingId}": {
+      "schema": { "$ref": "#/entities/SensorReading" },
+      "description": "ESP32 telemetry readings written by server Admin SDK and read-only for farm owner"
+    },
+    "/milkRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/MilkRecord" },
+      "description": "Daily milk yield logs scoped by userId and farmId"
+    },
+    "/vaccinations/{vaccinationId}": {
+      "schema": { "$ref": "#/entities/VaccinationRecord" },
+      "description": "Vaccination logs and due reminders scoped by userId and farmId"
+    },
+    "/healthRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/HealthRecord" },
+      "description": "Cow medical and treatment records scoped by userId and farmId"
+    },
+    "/breedingRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/BreedingRecord" },
+      "description": "Breeding and pregnancy tracking records scoped by userId and farmId"
+    },
+    "/calvingRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/CalvingRecord" },
+      "description": "Calving history records scoped by userId and farmId"
+    },
+    "/feedRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/FeedRecord" },
+      "description": "Feed logs and cost records scoped by userId and farmId"
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Farm expense logs in INR scoped by userId and farmId"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/FarmNotification" },
+      "description": "Persistent farm reminder entries scoped by userId and farmId"
+    }
+  }
+}
